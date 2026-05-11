@@ -9,7 +9,7 @@ import re
 from app.core.config import get_settings
 from app.core.exceptions import AIParsingError
 from app.core.logging import get_logger
-from app.core.openai_client import get_openai_client
+from app.core.openai_client import get_openai_client, call_openai_with_retry
 from app.services.url_manager import URLManager
 
 logger = get_logger(__name__)
@@ -84,17 +84,20 @@ async def extract_job_urls_from_text_combined(text: str) -> list[str]:
             f"Document part {idx + 1} of {len(chunks)}.\n\nExtract job-related URLs as specified.\n\n{chunk}"
         )
         try:
-            resp = await client.chat.completions.create(
-                model=settings.openai_model,
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": user_msg},
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.1,
+            resp = await call_openai_with_retry(
+                client.chat.completions.create(
+                    model=settings.openai_model,
+                    messages=[
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_msg},
+                    ],
+                    response_format={"type": "json_object"},
+                    temperature=0.1,
+                ),
+                operation_name=f"attachment_url_extraction_part_{idx + 1}"
             )
         except Exception as e:
-            logger.exception("attachment_url_ai_openai_failed", part=idx + 1)
+            logger.exception("attachment_url_ai_openai_failed", part=idx + 1, error=str(e))
             raise AIParsingError(f"OpenAI request failed: {e}") from e
 
         choice = resp.choices[0].message.content

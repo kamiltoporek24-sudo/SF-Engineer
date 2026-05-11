@@ -14,7 +14,7 @@ from openai import AsyncOpenAI
 from app.core.config import get_settings
 from app.core.exceptions import AIParsingError
 from app.core.logging import get_logger
-from app.core.openai_client import get_openai_client
+from app.core.openai_client import get_openai_client, call_openai_with_retry
 from app.models.profile_schemas import (
     ResumeCertBlock,
     ResumeEducationBlock,
@@ -443,12 +443,15 @@ async def _call_openai_resume(
     # Many chat models cap completion below 32k; 16k is widely supported for long JSON.
     resume_max_out = min(resume_max_out, 16384)
 
-    response = await client.chat.completions.create(
-        model=settings.openai_model,
-        messages=[{"role": "system", "content": sys_msg}, user_msg],
-        temperature=0.0,
-        max_tokens=resume_max_out,
-        response_format={"type": "json_object"},
+    response = await call_openai_with_retry(
+        client.chat.completions.create(
+            model=settings.openai_model,
+            messages=[{"role": "system", "content": sys_msg}, user_msg],
+            temperature=0.0,
+            max_tokens=resume_max_out,
+            response_format={"type": "json_object"},
+        ),
+        operation_name="resume_parse_openai"
     )
     raw = response.choices[0].message.content
     if not raw:

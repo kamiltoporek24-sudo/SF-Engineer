@@ -18,9 +18,17 @@ from app.core.logging import setup_logging
 
 setup_logging()
 
+# Python 3.14+ fix: create event loop before arq tries to get it
 if sys.platform == "win32":
     try:
-        asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+        # Create event loop explicitly for Windows (Python 3.14+ compatibility)
+        asyncio.set_event_loop(asyncio.ProactorEventLoop())
+    except Exception:
+        pass
+else:
+    # On Unix-like systems, use the default event loop
+    try:
+        asyncio.set_event_loop(asyncio.new_event_loop())
     except Exception:
         pass
 

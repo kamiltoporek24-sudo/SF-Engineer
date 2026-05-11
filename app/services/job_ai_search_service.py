@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.exceptions import AIParsingError
 from app.core.logging import get_logger
-from app.core.openai_client import get_openai_client
+from app.core.openai_client import get_openai_client, call_openai_with_retry
 from app.models.database import (
     JobExtraction,
     JobMatchResult,
@@ -123,14 +123,17 @@ async def interpret_job_search_prompt(prompt: str) -> JobSearchQuerySpec:
 
     user_msg = f'User search request:\n"""{prompt.strip()}"""\n\nRespond with the JSON object only.'
 
-    response = await client.chat.completions.create(
-        model=settings.openai_model,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_msg},
-        ],
-        temperature=min(settings.openai_temperature, 0.3),
-        max_tokens=1200,
+    response = await call_openai_with_retry(
+        client.chat.completions.create(
+            model=settings.openai_model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_msg},
+            ],
+            temperature=min(settings.openai_temperature, 0.3),
+            max_tokens=1200,
+        ),
+        operation_name="job_ai_search"
     )
     raw = response.choices[0].message.content
     if not raw:

@@ -71,13 +71,13 @@ async def lifespan(app: FastAPI):
         logger.info(
             "application_started",
             redis_connected=True,
-            worker_required="Run 'python run_worker.py extraction' and 'python run_worker.py analysis' in separate terminals",
+            worker_required="Run 'python run_worker.py extraction', 'python run_worker.py analysis', and 'python run_worker.py resume' in separate terminals",
         )
     else:
         logger.info(
             "application_started",
             redis_connected=False,
-            worker_required="Jobs use in-process fallback. For async queues: start Memurai/Redis and run both workers",
+            worker_required="Jobs use in-process fallback. For async queues: start Memurai/Redis and run extraction, analysis, and resume workers",
         )
 
     yield

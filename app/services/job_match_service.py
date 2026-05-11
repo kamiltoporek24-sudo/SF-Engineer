@@ -7,7 +7,7 @@ import json
 import re
 from openai import AsyncOpenAI
 from app.core.config import get_settings
-from app.core.openai_client import get_openai_client
+from app.core.openai_client import get_openai_client, call_openai_with_retry
 from app.core.logging import get_logger
 from app.core.exceptions import AIParsingError
 from app.prompts.job_match_prompt import JOB_MATCH_SYSTEM_PROMPT, JOB_MATCH_USER_TEMPLATE
@@ -243,15 +243,18 @@ async def analyze_job_match(
     combined_max_tokens = min(combined_max_tokens, 32768)
 
     try:
-        response = await client.chat.completions.create(
-            model=settings.openai_model,
-            messages=[
-                {"role": "system", "content": JOB_MATCH_SYSTEM_PROMPT},
-                {"role": "user", "content": user_content},
-            ],
-            temperature=0.2,
-            max_tokens=combined_max_tokens,
-            response_format={"type": "json_object"},
+        response = await call_openai_with_retry(
+            client.chat.completions.create(
+                model=settings.openai_model,
+                messages=[
+                    {"role": "system", "content": JOB_MATCH_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_content},
+                ],
+                temperature=0.2,
+                max_tokens=combined_max_tokens,
+                response_format={"type": "json_object"},
+            ),
+            operation_name="job_match_analysis"
         )
 
         result_text = response.choices[0].message.content

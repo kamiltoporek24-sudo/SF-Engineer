@@ -84,7 +84,7 @@ npm install
 
 ## Run
 
-All four processes must run for full functionality:
+All five processes must run for full functionality:
 
 ```bash
 # 1. API server (port 8000)
@@ -96,7 +96,10 @@ python run_worker.py extraction
 # 3. Analysis worker (AI match scoring — OpenAI)
 python run_worker.py analysis
 
-# 4. Frontend dev server (port 5173)
+# 4. Resume build worker (creates tailored resume/cover-letter DOCX/PDF files)
+python run_worker.py resume
+
+# 5. Frontend dev server (port 5173)
 cd frontend && npm run dev
 ```
 

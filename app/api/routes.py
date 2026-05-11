@@ -41,7 +41,8 @@ from app.extractors.browser_extractor import get_browser_pool_safe
 from app.core.config import get_settings
 from app.core.logging import bind_logging_context, get_logger
 from openai import APIError as OpenAIAPIError
-from app.core.exceptions import AIParsingError
+from app.core.exceptions import AIParsingError, RateLimitError
+import httpx
 from app.services.job_ai_search_service import apply_job_search_spec, interpret_job_search_prompt
 from app.services.resume_parse_service import parse_resume_bytes
 from app.models.database import (
@@ -454,26 +455,48 @@ async def resume_parse(
         return result
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except RateLimitError as e:
+        # OpenAI quota exceeded or rate limited
+        logger.warning("resume_parse_rate_limited", user_id=user_id, error=str(e))
+        retry_after = e.details.get("retry_after", 60) if e.details else 60
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(e) or "Service temporarily unavailable due to rate limiting. Please try again shortly.",
+            headers={"Retry-After": str(retry_after)},
+        )
     except AIParsingError as e:
-        logger.warning("resume_parse_ai_failed", error=str(e))
+        logger.warning("resume_parse_ai_failed", user_id=user_id, error=str(e))
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(e) or "Résumé parsing failed. Check OPENAI_API_KEY and model access.",
+            detail=str(e) or "Résumé parsing failed. Please try again later.",
         )
     except OpenAIAPIError as e:
-        logger.warning("resume_parse_openai_error", error=str(e))
+        logger.warning("resume_parse_openai_error", user_id=user_id, error=str(e))
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Résumé parsing is temporarily unavailable. Please try again later.",
         )
+    except httpx.HTTPStatusError as e:
+        # Catch low-level HTTP errors
+        logger.warning("resume_parse_http_error", user_id=user_id, status=e.response.status_code, error=str(e))
+        if e.response.status_code == 429:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="OpenAI rate limited. Please try again in a moment.",
+                headers={"Retry-After": "60"},
+            )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Service temporarily unavailable. Please try again later.",
+        )
     except ModuleNotFoundError as e:
-        logger.exception("resume_parse_missing_dependency", error=str(e))
+        logger.exception("resume_parse_missing_dependency", user_id=user_id, error=str(e))
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Server dependency missing ({e}). Run: pip install -r requirements.txt",
         )
     except Exception as e:
-        logger.exception("resume_parse_failed", error=str(e))
+        logger.exception("resume_parse_failed", user_id=user_id, error=str(e))
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Résumé parsing failed. See server logs for details.",
